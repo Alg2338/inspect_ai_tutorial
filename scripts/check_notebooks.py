@@ -233,6 +233,13 @@ def current_git_branch() -> str | None:
 
 
 def is_colab_branch() -> bool:
+    # NOTEBOOK_CHECKS_COLAB=1/0 forces the mode: the colab sync workflow checks generated
+    # notebooks from a sync branch or a temp dir, where the branch name is not `colab`.
+    forced = os.environ.get("NOTEBOOK_CHECKS_COLAB", "").strip().lower()
+    if forced in ("1", "true"):
+        return True
+    if forced in ("0", "false"):
+        return False
     return (
         os.environ.get("GITHUB_BASE_REF") == COLAB_BRANCH
         or os.environ.get("GITHUB_REF_NAME") == COLAB_BRANCH
