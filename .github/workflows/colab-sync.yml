@@ -1,0 +1,107 @@
+name: Colab sync
+
+# The `colab` branch is generated from `main` (scripts/make_colab.py + colab/rules.toml).
+# After every push to main this workflow regenerates it, checks the result and proposes it
+# to `colab` (a sync PR by default; see scripts/sync_colab.py and colab/README.md).
+# It never force-pushes. Pushes made with GITHUB_TOKEN do not start workflows, and this one
+# only listens to `main`, so it cannot trigger itself.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "pr = open/update a sync PR into colab; push = fast-forward colab directly when allowed"
+        type: choice
+        options: [pr, push]
+        default: pr
+      dry_run:
+        description: "Generate and check only: no push, no PR"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write       # push the sync branch (or colab in push mode)
+  pull-requests: write  # open / update / close the sync PR
+  checks: write         # report the required `notebooks` check on the sync commit
+  issues: write         # report failures in a "Colab sync failed" issue
+
+# One sync at a time; a newer push waits instead of racing the running one.
+concurrency:
+  group: colab-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      # Always the current tip of main, whatever ref a manual run was started from.
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false
+
+      - name: Create environment
+        run: uv venv --python 3.12
+
+      - name: Install dependencies
+        run: uv pip install "inspect-ai>=0.3.228,<0.4" nbformat ruff
+
+      - name: Generate Colab notebooks
+        run: uv run python scripts/make_colab.py --out "$RUNNER_TEMP/colab"
+
+      - name: Check generated notebooks
+        env:
+          NOTEBOOK_CHECKS_COLAB: "1"
+        run: |
+          set -o pipefail
+          uv run python scripts/check_notebooks.py "$RUNNER_TEMP"/colab/*.ipynb 2>&1 \
+            | tee "$RUNNER_TEMP/check-report.txt"
+
+      - name: Publish to colab
+        env:
+          COLAB_SYNC_MODE: ${{ inputs.mode || vars.COLAB_SYNC_MODE || 'pr' }}
+        run: |
+          args=()
+          if [ "${{ inputs.dry_run }}" = "true" ]; then args+=(--dry-run); fi
+          uv run python scripts/sync_colab.py --generated "$RUNNER_TEMP/colab" \
+            --check-report "$RUNNER_TEMP/check-report.txt" "${args[@]}"
+
+      - name: Close the failure issue
+        if: success() && inputs.dry_run != true
+        continue-on-error: true  # housekeeping only; never turns a good sync red
+        run: |
+          title="Colab sync failed"
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues)" != "true" ]; then exit 0; fi
+          for number in $(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+              --jq "map(select(.title == \"$title\")) | .[].number"); do
+            gh issue close "$number" --comment "Fixed: the colab sync for main @ $(git rev-parse --short HEAD) succeeded ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)."
+          done
+
+      - name: Report failure in an issue
+        if: failure()
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues)" != "true" ]; then
+            echo "::warning::Issues are disabled in this repository; the failure is reported by this red run only."
+            exit 0
+          fi
+          title="Colab sync failed"
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          body="The colab sync for main @ $(git rev-parse --short HEAD) failed: $url
+
+          The \`colab\` branch was not changed. Open the run for the error; colab/README.md (Troubleshooting) lists the usual causes. After fixing, rerun the workflow (Actions → Colab sync → Run workflow) or push to main; the next successful sync closes this issue."
+          number=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | .[0].number // empty")
+          if [ -n "$number" ]; then
+            gh issue comment "$number" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
