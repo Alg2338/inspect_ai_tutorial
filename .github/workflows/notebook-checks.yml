@@ -31,3 +31,17 @@ jobs:
 
       - name: Check notebooks
         run: uv run python scripts/check_notebooks.py
+
+      # A PR to main must still produce a valid colab branch: catch rules that no longer
+      # match the notebooks here, before the merge, instead of in the colab sync afterwards.
+      - name: Colab generator dry run
+        if: github.event_name == 'pull_request' && github.base_ref != 'colab'
+        run: |
+          uv run python scripts/test_make_colab.py
+          uv run python scripts/test_sync_colab.py
+          uv run python scripts/make_colab.py --out "$RUNNER_TEMP/colab"
+          NOTEBOOK_CHECKS_COLAB=1 uv run python scripts/check_notebooks.py "$RUNNER_TEMP"/colab/*.ipynb
+
+      - name: Warn about hand edits to colab
+        if: github.event_name == 'pull_request' && github.base_ref == 'colab' && !startsWith(github.head_ref, 'automation/colab-sync')
+        run: echo "::warning::colab is generated from main by the Colab sync workflow; change main or colab/rules.toml instead (see colab/README.md). This edit will be flagged and replaced by the next sync."
