@@ -1,0 +1,12 @@
+# Install quietly; surface output only if the install actually fails.
+$comment
+import subprocess, sys
+
+result = subprocess.run(
+    [sys.executable, "-m", "pip", "install", "-q", "--upgrade",
+     $packages],
+    capture_output=True, text=True,
+)
+if result.returncode:
+    print(result.stdout, result.stderr)
+    raise SystemExit("pip install failed")

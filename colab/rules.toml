@@ -1,0 +1,131 @@
+# How scripts/make_colab.py turns each notebook on `main` into its `colab` branch version.
+#
+# The `colab` branch is generated: never edit it by hand. To change what Colab users see,
+# edit this file or a file in colab/cells/ (on main, through a normal PR).
+# See colab/README.md for the list of operations and for troubleshooting.
+#
+# Every `match` is a Python regex (re.MULTILINE) searched in the source of the cells on
+# main. It must match exactly one cell of the notebook; zero or several matches stop the
+# generator with an error, so a change on main can never be applied to the wrong cell.
+
+# Merged into the notebook metadata of every generated notebook (Colab asks for a T4 GPU).
+[metadata]
+accelerator = "GPU"
+colab = { gpuType = "T4", provenance = [] }
+
+# Applied to notebooks that have no [[notebook]] entry below (a new tutorial on main):
+# the metadata above, plus the `pip_install` rewrite when the notebook has a `%pip install` cell.
+[defaults]
+pip_comment = "# pip warns about Colab's preinstalled packages this tutorial doesn't use; that noise is hidden here."
+
+# ---------------------------------------------------------------------------
+[[notebook]]
+path = "inspect_ai_tutorial_1_basics.ipynb"
+
+[[notebook.step]]
+op = "add_text"
+match = '^## Model setup$'
+after = "^Inspect AI doesn't ship a model\\."
+file = "model_setup_note_1.md"
+
+[[notebook.step]]
+op = "pip_install"
+comment = """
+# pip prints version-conflict warnings about Colab's preinstalled packages
+# (gradio, datasets, ...) that this tutorial doesn't use. Hiding that noise here."""
+
+[[notebook.step]]
+op = "ollama_setup"
+match = '^MODEL\s*=\s*"ollama/'
+intro = "# Run a small model locally inside Colab via Ollama (no API key needed)."
+
+[[notebook.step]]
+op = "insert_after"
+match = '^MODEL\s*=\s*"ollama/'
+files = ["openrouter_1.py"]
+
+[[notebook.step]]
+op = "insert_after"
+match = '^## Part 3: Viewing results with Inspect view$'
+files = ["inspect_view_1.md", "inspect_view_1.py"]
+
+# ---------------------------------------------------------------------------
+[[notebook]]
+path = "inspect_ai_tutorial_2_statistics.ipynb"
+
+[[notebook.step]]
+op = "pip_install"
+extra = ["fsspec<=2026.4.0"]
+comment = """
+# Cap fsspec at the datasets ceiling so a future release can't break hf_dataset, without
+# downgrading Colab's preinstalled fsspec/gcsfs (a lower pin desyncs them).
+# pip still warns about other Colab-preinstalled packages we don't use; that noise is hidden here."""
+
+[[notebook.step]]
+op = "ollama_setup"
+match = '^MODEL_A\s*=\s*"ollama/'
+intro = "# Run two small models locally inside Colab via Ollama (no API key needed)."
+
+[[notebook.step]]
+op = "insert_after"
+match = '^MODEL_A\s*=\s*"ollama/'
+files = ["openrouter_2.py"]
+
+[[notebook.step]]
+op = "append"
+files = ["download_logs.md", "download_logs.py"]
+
+# ---------------------------------------------------------------------------
+[[notebook]]
+path = "inspect_ai_tutorial_3_llm_judge.ipynb"
+
+[[notebook.step]]
+op = "pip_install"
+extra = ["fsspec<=2026.4.0"]
+comment = """
+# Cap fsspec at the datasets ceiling so a future release can't break hf_dataset, without
+# downgrading Colab's preinstalled fsspec/gcsfs (a lower pin desyncs them).
+# pip still warns about other Colab-preinstalled packages we don't use; that noise is hidden here."""
+
+[[notebook.step]]
+op = "ollama_setup"
+match = '^CLASSIFIER_MODEL\s*=\s*"ollama/'
+intro = "# Run a small model locally inside Colab via Ollama (no API key needed)."
+
+[[notebook.step]]
+op = "insert_after"
+match = '^CLASSIFIER_MODEL\s*=\s*"ollama/'
+files = ["openrouter_3.py"]
+
+[[notebook.step]]
+op = "append"
+files = ["download_logs.md", "download_logs.py"]
+
+# ---------------------------------------------------------------------------
+[[notebook]]
+path = "inspect_ai_tutorial_4_agents.ipynb"
+
+[[notebook.step]]
+op = "pip_install"
+# inspect-scout (section 8) needs inspect-ai>=0.3.239; the Colab install pins it.
+extra = ["inspect-ai>=0.3.239", "fsspec<=2026.4.0"]
+comment = """
+# Cap fsspec at the datasets ceiling so a future release can't break hf_dataset, without
+# downgrading Colab's preinstalled fsspec/gcsfs (a lower pin desyncs them).
+# pip still warns about other Colab-preinstalled packages we don't use; that noise is hidden here."""
+
+[[notebook.step]]
+op = "ollama_setup"
+match = '^MODEL\s*=\s*"ollama/'
+intro = """
+# Run a tool-calling model locally inside Colab via Ollama (no API key needed).
+# This notebook needs tool calling: keep a model below that supports it."""
+
+[[notebook.step]]
+op = "insert_after"
+match = '^MODEL\s*=\s*"ollama/'
+files = ["openrouter_4.py"]
+
+[[notebook.step]]
+op = "append"
+files = ["download_logs.md", "download_logs.py"]

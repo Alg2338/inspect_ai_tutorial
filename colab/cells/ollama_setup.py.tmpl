@@ -1,0 +1,15 @@
+$intro
+# For speed this uses a GPU (the notebook requests a T4). If the toolbar shows CPU,
+# switch: Runtime → Change runtime type → T4 GPU, then re-run this cell. CPU works but is slow.
+!sudo DEBIAN_FRONTEND=noninteractive apt-get -qq install -y pciutils zstd > /dev/null
+!curl -fsSL https://ollama.ai/install.sh | sh
+import subprocess, time, requests
+subprocess.Popen(["ollama", "serve"])
+# Wait until the ollama server accepts connections before pulling (avoids a cold-start race).
+for _ in range(60):
+    try:
+        requests.get("http://localhost:11434/api/tags", timeout=1)
+        break
+    except requests.exceptions.RequestException:
+        time.sleep(1)
+$pulls
